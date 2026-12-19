@@ -52,6 +52,78 @@ def crop_advice(disease_note="", irrigation="", profit=0):
     return tips
 
 
+# Fake / demo example only - not real companies, farms, people or land records.
+FAKE_FARM_STRUCTURE = [
+    {
+        "Company / Business Unit": "Green Farms (fake)",
+        "Farm": "Multan Farm",
+        "Location": "Multan",
+        "GPS Latitude": 30.1,
+        "GPS Longitude": 71.4,
+        "GPS Boundary": "Fake boundary: 30.100,71.400 to 30.105,71.405",
+        "Field": "Field A",
+        "Block": "Block 1",
+        "Plot": "Plot 1",
+        "Acres": 5.0,
+        "Ownership": "Lease",
+        "Lease Record": "Fake lease, ends 2027-12-31, rent PKR 100,000/year",
+        "Manager": "Ali (fake)",
+        "Budget PKR": 500000,
+    },
+    {
+        "Company / Business Unit": "Green Farms (fake)",
+        "Farm": "Sahiwal Farm",
+        "Location": "Sahiwal",
+        "GPS Latitude": 30.7,
+        "GPS Longitude": 73.1,
+        "GPS Boundary": "Fake boundary: 30.700,73.100 to 30.706,73.107",
+        "Field": "Field B",
+        "Block": "Block 2",
+        "Plot": "Plot 3",
+        "Acres": 8.0,
+        "Ownership": "Owned",
+        "Lease Record": "Not leased - fake owned land",
+        "Manager": "Fatima (fake)",
+        "Budget PKR": 750000,
+    },
+    {
+        "Company / Business Unit": "Agri Unit North (fake)",
+        "Farm": "Faisalabad Farm",
+        "Location": "Faisalabad",
+        "GPS Latitude": 31.4,
+        "GPS Longitude": 73.1,
+        "GPS Boundary": "Fake boundary: 31.400,73.100 to 31.404,73.106",
+        "Field": "Field C",
+        "Block": "Block 1",
+        "Plot": "Plot 2",
+        "Acres": 6.0,
+        "Ownership": "Lease",
+        "Lease Record": "Fake lease, ends 2028-06-30, rent PKR 120,000/year",
+        "Manager": "Usman (fake)",
+        "Budget PKR": 600000,
+    },
+]
+
+
+def farm_structure_summary(records):
+    """Summarise company -> farm -> field/block/plot records."""
+    records = records or []
+    companies = {r.get("Company / Business Unit") for r in records if r.get("Company / Business Unit")}
+    farms = {
+        (r.get("Company / Business Unit"), r.get("Farm"))
+        for r in records if r.get("Farm")
+    }
+    return {
+        "companies": len(companies),
+        "farms": len(farms),
+        "plots": len(records),
+        "total_acres": round(sum(float(r.get("Acres") or 0) for r in records), 2),
+        "total_budget_pkr": round(sum(float(r.get("Budget PKR") or 0) for r in records), 2),
+        "lease_count": sum(1 for r in records if str(r.get("Ownership", "")).lower() == "lease"),
+        "owned_count": sum(1 for r in records if str(r.get("Ownership", "")).lower() == "owned"),
+    }
+
+
 def livestock_advice(vaccination="", milk_litres_day=0, medical=""):
     tips = []
     v = (vaccination or "").lower()
@@ -79,16 +151,66 @@ def main():
     st.caption(t("Add records, see yield/profit and milk/vaccination. Simple, no login.",
                  "Record add karein, yield/profit aur doodh/vaccination dekhein. Simple, login nahi."))
 
+    if "farms" not in st.session_state:
+        st.session_state.farms = [dict(r) for r in FAKE_FARM_STRUCTURE]
     if "crops" not in st.session_state:
         st.session_state.crops = []
     if "animals" not in st.session_state:
         st.session_state.animals = []
 
-    tab1, tab2, tab3 = st.tabs([
+    tab0, tab1, tab2, tab3 = st.tabs([
+        "🏢 " + t("Farm Structure", "Farm Structure"),
         "🌱 " + t("Crop Management", "Fasal Management"),
         "🐄 " + t("Livestock Management", "Janwar Management"),
         "🤖 " + t("Agent Advice", "Agent Mashwara"),
     ])
+
+    # ---- Farm structure (fake example) ----
+    with tab0:
+        st.subheader(t("Company → Farm → Field / Block / Plot",
+                       "Company → Farm → Field / Block / Plot"))
+        st.caption(t("Fake demo example only: companies, farms, GPS, lease, managers and budgets are not real.",
+                     "Sirf fake demo example hai: companies, farms, GPS, lease, managers aur budgets asal nahi hain."))
+        with st.form("farm_form"):
+            c1, c2, c3 = st.columns(3)
+            company = c1.text_input(t("Company / business unit", "Company / business unit"), "Green Farms (fake)")
+            farm = c2.text_input(t("Farm", "Farm"), "Multan Farm")
+            location = c3.text_input(t("Farm location", "Farm location"), "Multan")
+            gps_lat = c1.number_input(t("GPS latitude", "GPS latitude"), value=30.1, format="%.4f")
+            gps_lon = c2.number_input(t("GPS longitude", "GPS longitude"), value=71.4, format="%.4f")
+            gps_boundary = c3.text_input(t("GPS boundary", "GPS boundary"),
+                                         "Fake boundary: 30.100,71.400 to 30.105,71.405")
+            field_name = c1.text_input(t("Field", "Field"), "Field A")
+            block = c2.text_input(t("Block", "Block"), "Block 1")
+            plot = c3.text_input(t("Plot", "Plot"), "Plot 1")
+            farm_acres = c1.number_input(t("Acres", "Acre"), min_value=0.0, value=5.0, step=0.5)
+            ownership = c2.selectbox(t("Land ownership", "Zameen ownership"),
+                                     ["Lease", "Owned", "Shared / family", "Other"])
+            manager = c3.text_input(t("Farm manager", "Farm manager"), "Ali (fake)")
+            lease_record = c1.text_input(t("Lease record", "Lease record"),
+                                         "Fake lease, ends 2027-12-31, rent PKR 100,000/year")
+            budget = c2.number_input(t("Farm budget (PKR)", "Farm budget (PKR)"),
+                                     min_value=0.0, value=500000.0, step=10000.0)
+            if st.form_submit_button(t("Add farm structure record", "Farm structure record add karein")):
+                st.session_state.farms.append({
+                    "Company / Business Unit": company, "Farm": farm, "Location": location,
+                    "GPS Latitude": gps_lat, "GPS Longitude": gps_lon,
+                    "GPS Boundary": gps_boundary, "Field": field_name, "Block": block,
+                    "Plot": plot, "Acres": farm_acres, "Ownership": ownership,
+                    "Lease Record": lease_record, "Manager": manager, "Budget PKR": budget,
+                })
+                st.success(t("Farm structure record added.", "Farm structure record add ho gaya."))
+        if st.session_state.farms:
+            st.dataframe(st.session_state.farms, use_container_width=True)
+            summary = farm_structure_summary(st.session_state.farms)
+            m1, m2, m3, m4 = st.columns(4)
+            m1.metric(t("Companies", "Companies"), summary["companies"])
+            m2.metric(t("Farms", "Farms"), summary["farms"])
+            m3.metric(t("Total acres", "Total acre"), f"{summary['total_acres']:,.1f}")
+            m4.metric(t("Total budget (PKR)", "Total budget (PKR)"),
+                      f"{summary['total_budget_pkr']:,.0f}")
+            st.write(t(f"Lease plots: {summary['lease_count']} | Owned plots: {summary['owned_count']}",
+                       f"Lease plots: {summary['lease_count']} | Owned plots: {summary['owned_count']}"))
 
     # ---- Crop ----
     with tab1:
